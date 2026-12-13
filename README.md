@@ -23,7 +23,7 @@ from the pack card (sprout 31 Dec–2 Jan … picking to ~30 May, frost watch fr
 
 ## Deploy (about 15 minutes, once)
 
-You need Node 22+ and a free Cloudflare account. Run everything from this folder (`jalapeno/`).
+You need Node 22+ and a free Cloudflare account. Run everything from the repository root.
 
 ```bash
 npm ci
