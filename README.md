@@ -29,9 +29,8 @@ Every push to `main` builds it and publishes it with **GitHub Pages**
 
 `https://abukad786.github.io/jalapeno-tracker/`
 
-GitHub Pages on a **private** repository needs a paid GitHub plan (Pro). On a free plan, either make
-the repository public (it holds only code: your data, photos and API key never leave the phone), or
-put the `dist/` folder from `npm run build` on any static host.
+The repository is public so GitHub Pages is free. It holds only code: your data, photos and
+API key never leave the phone.
 
 One-time setup: GitHub → the repository → **Settings → Pages → Source: GitHub Actions**.
 
