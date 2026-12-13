@@ -1,5 +1,4 @@
-import Dexie, { liveQuery, type EntityTable } from 'dexie';
-import { useEffect, useState } from 'react';
+import Dexie, { type EntityTable } from 'dexie';
 import type { AssessmentResult, Milestone, Plant, Soil } from './shared/types';
 import { SEED_PLANTS, SEED_SOW_DATE, SEED_SPARE_BLOCKS, seedMilestones } from './shared/seed';
 import { zonedInstant } from './shared/dates';
@@ -101,15 +100,4 @@ export async function seedIfEmpty(): Promise<void> {
     await db.meta.put({ key: 'spareBlocks', value: SEED_SPARE_BLOCKS });
     await db.meta.put({ key: 'seeded', value: true });
   });
-}
-
-/** Subscribe a component to a Dexie query; re-renders on any change. */
-export function useLive<T>(query: () => Promise<T> | T, deps: unknown[] = [], initial?: T): T | undefined {
-  const [value, setValue] = useState<T | undefined>(initial);
-  useEffect(() => {
-    const sub = liveQuery(query).subscribe({ next: setValue, error: (e) => console.error(e) });
-    return () => sub.unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return value;
 }

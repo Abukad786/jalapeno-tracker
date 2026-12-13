@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { db, useLive } from '../db';
+import { db } from '../db';
+import { useLive } from '../hooks';
 import { markMilestone, saveCheckin, type Suggestion } from '../actions';
 import { go, useRoute } from '../router';
 import { Seg, Sheet, Stepper, toast, useBlobUrl } from '../components/ui';
 import { shortDate } from '../shared/dates';
-import { apiConfigured } from '../api';
+import { getSettings } from '../settings';
 import type { Soil } from '../shared/types';
 
 const ISSUES = ['Aphids', 'Whitefly', 'Spider mites', 'Fungus gnats', 'Slugs / snails', 'Caterpillars',
@@ -56,7 +57,7 @@ export function Checkin() {
         flowers: showGrowth ? flowers : undefined, fruit: showGrowth ? fruit : undefined, issues, note: note.trim(),
       }, photo);
       const msg = photo
-        ? (navigator.onLine && apiConfigured() ? 'Saved. Assessing the photo…' : 'Saved. The photo will be assessed when you are online.')
+        ? (navigator.onLine && getSettings().apiKey ? 'Saved. Assessing the photo…' : (getSettings().apiKey ? 'Saved. The photo will be assessed when you are online.' : 'Saved. Add your API key in Settings to get photos marked.'))
         : 'Check-in saved';
       toast(msg);
       reset();

@@ -52,7 +52,7 @@ export const DEFAULT_TIMES: ReminderTimes = {
   checkin: '07:30', water: '17:30', photo: '12:00', feed: '08:00', alerts: '08:00',
 };
 
-/** Everything the reminder engine needs. The app sends this to the Worker for the cron job. */
+/** Everything the reminder engine needs. */
 export interface EngineState {
   plants: Plant[];
   milestones: Milestone[];

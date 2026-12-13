@@ -1,13 +1,13 @@
-// Device settings in localStorage (passcode and server URL never leave this phone except to your Worker).
+// Device settings in localStorage. The API key never leaves this phone except to api.anthropic.com.
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_TIMES, type ReminderTimes } from './shared/types';
+import { setMeta } from './db';
 
 export interface Settings {
-  apiBase: string;
-  passcode: string;
+  apiKey: string;
   theme: 'system' | 'dark' | 'light';
   times: ReminderTimes;
-  pushEnabled: boolean;
+  notify: boolean;   // pop-up reminders while the app is open
   autoAssess: boolean;
 }
 
@@ -15,11 +15,10 @@ const KEY = 'jalapeno-settings';
 const listeners = new Set<() => void>();
 
 const defaults: Settings = {
-  apiBase: (import.meta.env.VITE_API_BASE as string | undefined) ?? '',
-  passcode: '',
+  apiKey: '',
   theme: 'system',
   times: DEFAULT_TIMES,
-  pushEnabled: false,
+  notify: false,
   autoAssess: true,
 };
 
@@ -28,7 +27,7 @@ let cache: Settings = load();
 function load(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
-    return { ...defaults, ...s, times: { ...DEFAULT_TIMES, ...(s.times ?? {}) }, apiBase: s.apiBase || defaults.apiBase };
+    return { ...defaults, ...s, times: { ...DEFAULT_TIMES, ...(s.times ?? {}) } };
   } catch {
     return defaults;
   }
@@ -41,7 +40,14 @@ export function getSettings(): Settings {
 export function updateSettings(patch: Partial<Settings>) {
   cache = { ...cache, ...patch };
   localStorage.setItem(KEY, JSON.stringify(cache));
+  mirrorToDb();
   listeners.forEach((l) => l());
+}
+
+/** The service worker can't read localStorage, so reminder settings are mirrored into IndexedDB. */
+export function mirrorToDb() {
+  void setMeta('times', cache.times);
+  void setMeta('notify', cache.notify);
 }
 
 export function useSettings(): Settings {

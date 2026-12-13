@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { db, getMeta, useLive } from '../db';
-import { exportBackup, importBackup, newSowing, syncNow, updatePlant } from '../actions';
-import { api } from '../api';
-import { enablePush, pushSupported, sendTestPush } from '../push';
+import { db, getMeta } from '../db';
+import { useLive } from '../hooks';
+import { exportBackup, importBackup, newSowing, processPending, updatePlant } from '../actions';
+import { checkKey, assessErrorMessage } from '../assess';
+import { enableNotifications, notifySupported, testNotification } from '../notify';
+import { registerBackgroundReminders } from '../background';
 import { applyTheme, updateSettings, useSettings } from '../settings';
 import { Seg, Sheet, toast } from '../components/ui';
 import { useToday } from '../hooks';
@@ -19,48 +21,51 @@ export function Settings() {
   const today = useToday();
   const plants = useLive(() => db.plants.toArray(), [], []);
   const spare = useLive(() => getMeta('spareBlocks', 0), [], 0);
-  const lastSync = useLive(() => getMeta<number | null>('lastSync', null), [], null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editPlant, setEditPlant] = useState<Plant | null>(null);
   const [sowOpen, setSowOpen] = useState(false);
 
   const act = async (label: string, fn: () => Promise<string | void>) => {
     setBusy(label);
-    try { const m = await fn(); toast(m || 'Done'); } catch (e) { toast(e instanceof Error ? e.message : String(e)); } finally { setBusy(null); }
+    try { const m = await fn(); toast(m || 'Done'); } catch (e) { toast(assessErrorMessage(e)); } finally { setBusy(null); }
   };
 
   return (
     <div className="screen">
       <div className="card stack">
-        <h2>Server & passcode</h2>
-        <label className="field"><span>Server URL (your Worker)</span>
-          <input className="input" inputMode="url" placeholder="https://jalapeno-api.you.workers.dev" value={s.apiBase}
-            onChange={(e) => updateSettings({ apiBase: e.target.value.trim() })} /></label>
-        <label className="field"><span>Passcode</span>
-          <input className="input" type="password" autoComplete="current-password" value={s.passcode}
-            onChange={(e) => updateSettings({ passcode: e.target.value })} /></label>
-        <button className="btn block" disabled={!!busy} onClick={() => act('ping', async () => {
-          const r = await api<{ push: number }>('/api/ping'); await syncNow();
-          return `Connected. ${r.push} device(s) registered for push.`;
-        })}>{busy === 'ping' ? 'Checking…' : 'Test connection'}</button>
+        <h2>Photo marking</h2>
+        <label className="field"><span>Anthropic API key</span>
+          <input className="input" type="password" autoComplete="off" placeholder="sk-ant-…" value={s.apiKey}
+            onChange={(e) => updateSettings({ apiKey: e.target.value.trim() })} /></label>
+        <div className="small muted">Saved only on this phone and sent only to Anthropic. Get one at console.anthropic.com → API keys.</div>
+        <button className="btn block" disabled={!!busy || !s.apiKey} onClick={() => act('key', async () => {
+          const m = await checkKey(s.apiKey); void processPending(); return m;
+        })}>{busy === 'key' ? 'Checking…' : 'Check key'}</button>
         <label className="row"><input type="checkbox" style={{ width: 24, height: 24 }} checked={s.autoAssess} onChange={(e) => updateSettings({ autoAssess: e.target.checked })} />
-          <span className="grow">Send photos for assessment automatically</span></label>
+          <span className="grow">Mark photos automatically when online</span></label>
       </div>
 
       <div className="card stack">
         <h2>Reminders</h2>
-        {!pushSupported() && <div className="banner">Install the app to your home screen to get push notifications.</div>}
-        <button className="btn primary block" disabled={!!busy || !pushSupported()} onClick={() => act('push', async () => { await enablePush(); await syncNow(); return 'Notifications on for this phone'; })}>
-          {s.pushEnabled ? '🔔 Re-register this phone' : '🔔 Turn on notifications'}
-        </button>
-        <button className="btn block" disabled={!!busy} onClick={() => act('test', sendTestPush)}>{busy === 'test' ? 'Sending…' : 'Send test notification'}</button>
+        <label className="row"><input type="checkbox" style={{ width: 24, height: 24 }} checked={s.notify} disabled={!notifySupported()}
+          onChange={(e) => {
+            const on = e.target.checked;
+            if (!on) { updateSettings({ notify: false }); return; }
+            void act('notify', async () => {
+              await enableNotifications();
+              updateSettings({ notify: true });
+              return (await registerBackgroundReminders()) ? 'Notifications on' : 'Notifications on while the app is open';
+            });
+          }} />
+          <span className="grow">Pop-up notifications</span></label>
+        <button className="btn block" disabled={!s.notify} onClick={() => act('test', async () => { await testNotification(); return 'Test sent'; })}>Send test notification</button>
         {TIME_LABELS.map(([k, label]) => (
           <label key={k} className="row"><span className="grow">{label}</span>
             <input className="input" style={{ width: 130 }} type="time" value={s.times[k]}
-              onChange={(e) => { updateSettings({ times: { ...s.times, [k]: e.target.value } }); void syncNow(); }} /></label>
+              onChange={(e) => updateSettings({ times: { ...s.times, [k]: e.target.value } })} /></label>
         ))}
-        <div className="small muted">Times are Johannesburg time. The server checks every 15 minutes.
-          {lastSync ? ` Schedule last sent ${new Date(lastSync).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', dateStyle: 'short', timeStyle: 'short' })}.` : ' Schedule not sent yet.'}</div>
+        <div className="small muted">Johannesburg time. Notifications pop up while the app is open, and Android wakes the
+          installed app now and then (about hourly at best) to show any that came due. Everything due is always on Today.</div>
       </div>
 
       <div className="card stack">

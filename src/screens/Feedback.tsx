@@ -1,10 +1,11 @@
-import { db, useLive } from '../db';
+import { db } from '../db';
+import { useLive } from '../hooks';
 import { assessCheckin } from '../actions';
 import { AssessmentCard } from '../components/AssessmentCard';
 import { BlobImg, toast } from '../components/ui';
 import { dayLabel } from '../shared/dates';
 import { useOnline } from '../hooks';
-import { apiConfigured } from '../api';
+import { useSettings } from '../settings';
 import { go } from '../router';
 
 export function Feedback() {
@@ -14,7 +15,7 @@ export function Feedback() {
   const unassessed = useLive(() => db.checkins.where('assessment').equals('none').filter((c) => !!c.photoId).reverse().sortBy('at'), [], []);
   const plants = useLive(() => db.plants.toArray(), [], []);
   const name = (id: string) => plants?.find((p) => p.id === id)?.name ?? id;
-  const configured = apiConfigured();
+  const configured = !!useSettings().apiKey;
 
   const run = async (id: string) => {
     try { await assessCheckin(id); toast('Assessment ready'); } catch (e) { toast(e instanceof Error ? e.message : 'Failed'); }
@@ -24,7 +25,7 @@ export function Feedback() {
 
   return (
     <div className="screen">
-      {!configured && <div className="banner">Photo marking needs the server URL and passcode. <a href="#/settings">Open Settings</a></div>}
+      {!configured && <div className="banner">Photo marking needs your Anthropic API key. <a href="#/settings">Open Settings</a></div>}
       {avg && <div className="card row"><div className="grow"><div className="small muted">{assessments!.length === 1 ? 'Latest score' : `Average of last ${Math.min(5, assessments!.length)} scores`}</div><div style={{ fontSize: 28, fontWeight: 800 }}>{avg}/10</div></div><div className="muted small">{assessments!.length} assessment{assessments!.length === 1 ? '' : 's'}</div></div>}
 
       {[...(waiting ?? []), ...(unassessed ?? []).slice(0, 3)].map((c) => (

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { db, useLive, type Photo } from '../db';
+import { db, type Photo } from '../db';
+import { useLive } from '../hooks';
 import { editMilestone, markMilestone } from '../actions';
 import { useToday } from '../hooks';
 import { Badge, BlobImg, Seg, Sheet, toast } from '../components/ui';

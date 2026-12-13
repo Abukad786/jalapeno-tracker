@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { db, useLive } from '../db';
+import { db } from '../db';
+import { useLive } from '../hooks';
 import { tickTask } from '../actions';
 import { useToday } from '../hooks';
 import { go } from '../router';

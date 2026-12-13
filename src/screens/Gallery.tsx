@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { db, useLive, type Photo } from '../db';
+import { db, type Photo } from '../db';
+import { useLive } from '../hooks';
 import { BlobImg, Seg } from '../components/ui';
 import { dayLabel } from '../shared/dates';
 import { dayNumber } from '../shared/milestones';

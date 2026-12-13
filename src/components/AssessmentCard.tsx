@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Assessment } from '../db';
-import { db, useLive } from '../db';
+import { db } from '../db';
+import { useLive } from '../hooks';
 import { applySuggestion } from '../actions';
 import { ScoreRing, BlobImg, toast } from './ui';
 import { dayLabel, shortDate } from '../shared/dates';

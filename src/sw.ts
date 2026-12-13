@@ -2,6 +2,7 @@
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { clientsClaim } from 'workbox-core';
+import { notifyDue } from './reminderRun';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -11,23 +12,25 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 
-self.addEventListener('push', (event) => {
-  let d: { title?: string; body?: string; url?: string; tag?: string } = {};
-  try { d = event.data?.json() ?? {}; } catch { d = { body: event.data?.text() }; }
-  event.waitUntil(self.registration.showNotification(d.title ?? '🌶️ Jalapeño Tracker', {
-    body: d.body ?? '', tag: d.tag, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
-    data: { url: d.url ?? '#/today' },
-  }));
+// Android wakes the installed app now and then: show any reminders that came due.
+self.addEventListener('periodicsync', (event) => {
+  const e = event as ExtendableEvent & { tag: string };
+  if (e.tag !== 'reminders') return;
+  e.waitUntil(notifyDue((m) => self.registration.showNotification(m.title, {
+    body: m.body, tag: m.tag, data: { url: m.url },
+    icon: new URL('icons/icon-192.png', self.registration.scope).href,
+    badge: new URL('icons/badge-96.png', self.registration.scope).href,
+  })));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const hash = (event.notification.data?.url as string) ?? '#/today';
-  const target = new URL(`/${hash}`, self.location.origin).href;
+  const target = new URL(hash, self.registration.scope).href;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const w of wins) {
-      if (new URL(w.url).origin === self.location.origin) {
+      if (w.url.startsWith(self.registration.scope)) {
         w.postMessage({ type: 'navigate', url: hash });
         await w.focus();
         return;

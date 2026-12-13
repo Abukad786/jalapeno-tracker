@@ -8,10 +8,9 @@ import { Feedback } from './screens/Feedback';
 import { Settings } from './screens/Settings';
 import { ToastHost } from './components/ui';
 import { useOnline } from './hooks';
-import { engineState, processPending, syncNow } from './actions';
-import { tasksDueBetween, groupForPush } from './shared/reminders';
-import { getSettings } from './settings';
-import { localNotify } from './push';
+import { processPending } from './actions';
+import { notifyDue } from './reminderRun';
+import { localNotify } from './notify';
 
 const TITLES: Record<Screen, string> = {
   today: '🌶️ Jalapeños', checkin: 'Check-in', timeline: 'Timeline', gallery: 'Gallery', feedback: 'Feedback', settings: 'Settings',
@@ -21,20 +20,16 @@ const NAV: [Screen, string, string][] = [
   ['today', '🏠', 'Today'], ['timeline', '🗓️', 'Timeline'], ['checkin', '＋', 'Check-in'], ['gallery', '🖼️', 'Gallery'], ['feedback', '⭐', 'Feedback'],
 ];
 
-/** In-app fallback for reminders when push is off: notify while the app is open. */
+/** While the app is open, check every minute for reminders that just came due. */
 function useLocalReminders() {
   useEffect(() => {
-    const KEY = 'jalapeno-local-notified-until';
-    const check = async () => {
-      if (getSettings().pushEnabled || document.visibilityState !== 'visible') return;
-      const now = Date.now();
-      const from = Math.max(Number(localStorage.getItem(KEY) ?? 0), now - 30 * 60_000);
-      localStorage.setItem(KEY, String(now));
-      for (const m of groupForPush(tasksDueBetween(await engineState(), from, now))) await localNotify(m.title, m.body, m.url, m.tag);
+    const check = () => {
+      if (document.visibilityState === 'visible') void notifyDue((m) => localNotify(m.title, m.body, m.url, m.tag));
     };
-    void check();
+    check();
     const t = setInterval(check, 60_000);
-    return () => clearInterval(t);
+    document.addEventListener('visibilitychange', check);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check); };
   }, []);
 }
 
@@ -44,7 +39,7 @@ export function App() {
   useLocalReminders();
 
   useEffect(() => {
-    if (online) { void syncNow(); void processPending(); }
+    if (online) void processPending();
   }, [online]);
 
   useEffect(() => { // notification tap while the app is open

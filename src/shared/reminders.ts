@@ -1,5 +1,5 @@
-// The reminder engine. Pure functions, shared by the app (Today screen, in-app
-// fallback) and the Worker's cron job (Web Push), so both agree on what is due.
+// The reminder engine. Pure functions, shared by the Today screen and the notifications
+// (in-app and background), so they always agree on what is due.
 import { addDays, diffDays, localDate, zonedInstant, TZ } from './dates';
 import { milestoneStatus, sproutDate } from './milestones';
 import type { EngineState, Milestone, Plant, Task } from './types';
@@ -193,7 +193,7 @@ export function todayTasks(state: EngineState, today: string): TodayTask[] {
     (a.plantId ?? '').localeCompare(b.plantId ?? ''));
 }
 
-/** Tasks whose notify instant falls in (fromMs, toMs], not done. Used by the cron job. */
+/** Tasks whose notify instant falls in (fromMs, toMs], not done. */
 export function tasksDueBetween(state: EngineState, fromMs: number, toMs: number, tz = TZ): Task[] {
   const done = new Set(state.doneIds);
   const out: Task[] = [];
@@ -211,7 +211,7 @@ export function tasksDueBetween(state: EngineState, fromMs: number, toMs: number
 
 export interface PushMessage { title: string; body: string; url: string; tag: string; ids: string[] }
 
-/** Group tasks that fire at the same moment into one notification. */
+/** Group tasks that fall due at the same moment into one notification. */
 export function groupForPush(tasks: Task[]): PushMessage[] {
   const groups = new Map<string, Task[]>();
   for (const t of tasks) {

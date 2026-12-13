@@ -1,5 +1,5 @@
 import { db, getMeta, setMeta, uid, type Assessment, type Checkin } from './db';
-import { api, apiConfigured } from './api';
+import { assess, assessErrorMessage } from './assess';
 import { getSettings } from './settings';
 import { blobToBase64, blobToDataUrl, dataUrlToBlob, preparePhoto } from './photo';
 import { localDate } from './shared/dates';
@@ -7,20 +7,10 @@ import { CARD_TEXT } from './shared/card';
 import {
   actualStage, dayNumber, expectedStage, gardenMilestones, milestoneStatus, plantMilestones,
 } from './shared/milestones';
-import type { AssessmentResult, EngineState, Milestone, MilestoneKind, Plant } from './shared/types';
+import type { Milestone, MilestoneKind, Plant } from './shared/types';
 import type { TodayTask } from './shared/reminders';
 
-export async function engineState(): Promise<EngineState> {
-  const [plants, milestones, checkins, done] = await Promise.all([
-    db.plants.toArray(), db.milestones.toArray(), db.checkins.toArray(), db.taskDone.toArray(),
-  ]);
-  return {
-    plants, milestones,
-    checkins: checkins.map((c) => ({ plantId: c.plantId, date: c.date, watered: c.watered, soil: c.soil, hasPhoto: !!c.photoId })),
-    doneIds: done.map((d) => d.id),
-    times: getSettings().times,
-  };
-}
+export { readEngineState as engineState } from './reminderRun';
 
 // ---------- check-ins ----------
 
@@ -153,9 +143,9 @@ export async function assessCheckin(checkinId: string): Promise<Assessment> {
   if (!photo) throw new Error('Photo missing');
   await db.checkins.update(c.id, { assessment: 'pending', assessmentError: undefined });
   try {
-    const result = await api<AssessmentResult>('/api/assess', {
-      body: { image: await blobToBase64(photo.blob), context: await assessmentContext(c) },
-    });
+    const key = getSettings().apiKey;
+    if (!key) throw new Error('Add your Anthropic API key in Settings');
+    const result = await assess(key, { image: await blobToBase64(photo.blob), context: await assessmentContext(c) });
     const a: Assessment = {
       id: uid(), checkinId: c.id, plantId: c.plantId, photoId: c.photoId, date: c.date, at: Date.now(), result, applied: [],
     };
@@ -166,8 +156,9 @@ export async function assessCheckin(checkinId: string): Promise<Assessment> {
     });
     return a;
   } catch (e) {
-    await db.checkins.update(c.id, { assessment: 'error', assessmentError: e instanceof Error ? e.message : String(e) });
-    throw e;
+    const msg = assessErrorMessage(e);
+    await db.checkins.update(c.id, { assessment: 'error', assessmentError: msg });
+    throw new Error(msg);
   }
 }
 
@@ -180,7 +171,7 @@ export async function applySuggestion(a: Assessment, kind: MilestoneKind, date: 
 let assessing = false;
 /** Send any photos waiting for assessment (runs when online). */
 export async function processPending() {
-  if (assessing || !navigator.onLine || !apiConfigured()) return;
+  if (assessing || !navigator.onLine || !getSettings().apiKey) return;
   assessing = true;
   try {
     const pending = await db.checkins.where('assessment').equals('pending').toArray();
@@ -192,28 +183,13 @@ export async function processPending() {
   }
 }
 
-// ---------- reminder state sync ----------
+// ---------- after a change ----------
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Called after any change: send waiting photos for assessment once things settle. */
 export function syncSoon(delay = 1500) {
-  localStorage.setItem('jalapeno-dirty', '1');
   clearTimeout(timer);
-  timer = setTimeout(() => { void syncNow(); }, delay);
-}
-
-export async function syncNow() {
-  if (!navigator.onLine || !apiConfigured()) return;
-  try {
-    const s = await engineState();
-    const cutoff = localDate(Date.now() - 60 * 86_400_000);
-    s.checkins = s.checkins.filter((c) => c.date >= cutoff);
-    await api('/api/state', { method: 'PUT', body: s });
-    localStorage.removeItem('jalapeno-dirty');
-    await setMeta('lastSync', Date.now());
-  } catch (e) {
-    console.warn('state sync failed', e);
-  }
-  void processPending();
+  timer = setTimeout(() => { void processPending(); }, delay);
 }
 
 // ---------- backup ----------

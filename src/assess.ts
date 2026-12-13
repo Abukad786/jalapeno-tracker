@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import type { AssessmentResult } from './shared/types';
 
 export const MODEL = 'claude-sonnet-5-5';
 
@@ -59,12 +60,16 @@ Keep every string short and plain: they are read on a phone. Rand and metric uni
 
 export interface AssessInput {
   image: string;       // base64 JPEG, no data: prefix
-  mediaType?: string;
   context: Record<string, unknown>;
 }
 
-export async function assess(apiKey: string, input: AssessInput, baseURL?: string): Promise<unknown> {
-  const client = new Anthropic({ apiKey, baseURL: baseURL || undefined, maxRetries: 2, timeout: 90_000 });
+/**
+ * Calls the Anthropic API straight from the phone. The key lives only in this phone's
+ * storage and is sent only to api.anthropic.com. Fine for a single-user personal app;
+ * don't share an installed copy with the key in it.
+ */
+export async function assess(apiKey: string, input: AssessInput): Promise<AssessmentResult> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 90_000 });
   const response = await client.beta.messages.create({
     model: MODEL,
     max_tokens: 4000,
@@ -87,5 +92,22 @@ export async function assess(apiKey: string, input: AssessInput, baseURL?: strin
   const parsed = JSON.parse(text) as Record<string, unknown>;
   const score = Math.round(Number(parsed.health_score_1_to_10));
   parsed.health_score_1_to_10 = Math.min(10, Math.max(1, Number.isFinite(score) ? score : 5));
-  return { ...parsed, model: response.model };
+  return parsed as unknown as AssessmentResult;
+}
+
+/** Turn SDK errors into a short message for the phone screen. */
+export function assessErrorMessage(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError) return 'The Anthropic API key was rejected. Check it in Settings.';
+  if (e instanceof Anthropic.PermissionDeniedError) return 'This API key is not allowed to use the model.';
+  if (e instanceof Anthropic.RateLimitError) return 'Rate limited. Try again in a minute.';
+  if (e instanceof Anthropic.APIConnectionError) return 'Could not reach Anthropic. Check your connection.';
+  if (e instanceof Anthropic.APIError) return `Anthropic error ${e.status ?? ''}: ${e.message}`;
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** Checks the key without spending tokens: looks up the model. */
+export async function checkKey(apiKey: string): Promise<string> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1 });
+  const m = await client.models.retrieve(MODEL);
+  return `Key works. ${m.display_name} is ready.`;
 }
